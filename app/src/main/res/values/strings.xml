@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">QuickDict</string>
     <string name="shortcut_label">QuickDict 快捷呼出</string>
-    <string name="shortcut_description">仅监听实体键盘 Alt + Space 呼出已启动的查词悬浮窗，不读取屏幕内容，也不记录或处理其他按键。</string>
+    <string name="shortcut_description">仅监听实体键盘 Alt + Space 展开或收起已启动的查词悬浮窗，不读取屏幕内容，也不记录或处理其他按键。</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#90CAF9</item>

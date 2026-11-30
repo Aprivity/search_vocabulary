@@ -19,7 +19,7 @@ class ShortcutService : AccessibilityService() {
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return spaceConsumed
         spaceConsumed = event.isAltPressed && !event.isCtrlPressed &&
-            !event.isShiftPressed && !event.isMetaPressed && OverlayService.requestExpand()
+            !event.isShiftPressed && !event.isMetaPressed && OverlayService.requestToggle()
         return spaceConsumed
     }
 

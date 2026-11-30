@@ -42,6 +42,7 @@ internal class OverlayCard(
     private val collapse: () -> Unit
 ) : LinearLayout(context) {
     private val main = Handler(Looper.getMainLooper())
+    private val shortcutRouter = CardShortcutRouter()
     private val title = label("QuickDict", 13f, secondaryText)
     private val searchPanel = LinearLayout(context).apply { orientation = VERTICAL }
     private val favoritesPanel = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
@@ -67,12 +68,13 @@ internal class OverlayCard(
         maxLines = 3; ellipsize = TextUtils.TruncateAt.END
         setPadding(0, context.dp(5), 0, 0)
     }
-    private val star = context.action("☆", "加入生词本") { toggleFavorite() }
+    private val star = context.action("☆", "加入生词本（Ctrl+S）") { toggleFavorite() }
     private val sound = context.action("▶", "离线发音") {
         current?.let {
             if (!speaker.speak(it.word)) toast("请在系统文字转语音设置安装离线英语语音")
         }
     }
+    private val shortcutHint = label("↑↓ 选词 · Enter 查词 · Ctrl+S 收藏/取消\nEsc / Alt+Space 收起", 11f, secondaryText)
     private val status = label("", 12f, secondaryText).apply { visibility = GONE }
     private val favoritesCount = label("", 12f, secondaryText)
     private val adapter = FavoriteAdapter()
@@ -100,11 +102,12 @@ internal class OverlayCard(
             gravity = Gravity.CENTER_VERTICAL
             addView(title, LayoutParams(0, -2, 1f))
             addView(context.action("☰", "切换查词 / 生词本") { switchPanel(!showingFavorites) })
-            addView(context.action("−", "收起悬浮窗") { collapse() })
+            addView(context.action("−", "收起悬浮窗（Esc / Alt+Space）") { collapse() })
         }
         addView(header, LayoutParams(-1, -2))
         addView(searchPanel, LayoutParams(-1, -2))
         addView(favoritesPanel, LayoutParams(-1, -2))
+        addView(shortcutHint, LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
         searchPanel.addView(input, LayoutParams(-1, context.dp(42)).apply { topMargin = context.dp(6) })
         searchPanel.addView(candidateList, LayoutParams(-1, -2))
         searchPanel.addView(status, LayoutParams(-1, -2).apply { topMargin = context.dp(6) })
@@ -154,6 +157,7 @@ internal class OverlayCard(
 
     fun hide() {
         visible = false
+        shortcutRouter.reset()
         focusPending = false
         invalidateSearch()
         hideKeyboard()
@@ -199,19 +203,29 @@ internal class OverlayCard(
         }
     }
 
+    fun handleShortcutKey(event: KeyEvent): Boolean {
+        val decision = shortcutRouter.route(
+            expanded = visible, keyCode = event.keyCode, action = event.action,
+            deviceId = event.deviceId, downTime = event.downTime, repeatCount = event.repeatCount,
+            canceled = event.isCanceled, ctrl = event.isCtrlPressed, alt = event.isAltPressed,
+            shift = event.isShiftPressed, meta = event.isMetaPressed, searchPanel = !showingFavorites
+        )
+        when (decision.command) {
+            CardShortcutRouter.Command.CLOSE -> collapse()
+            CardShortcutRouter.Command.TOGGLE_FAVORITE -> toggleFavoriteFromKeyboard()
+            null -> Unit
+        }
+        return decision.consumed
+    }
+
     fun handleKey(event: KeyEvent): Boolean {
-        if (!visible) return false
+        if (!visible || showingFavorites) return false
         val code = event.keyCode
-        val shortcut = code == KeyEvent.KEYCODE_S && event.isCtrlPressed &&
-            !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed
-        val handled = code == KeyEvent.KEYCODE_ESCAPE || (!showingFavorites &&
-            (shortcut || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
-             code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER))
+        val handled = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         if (!handled) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
             when {
-                code == KeyEvent.KEYCODE_ESCAPE && event.repeatCount == 0 -> collapse()
-                shortcut && event.repeatCount == 0 -> toggleFavorite()
                 code == KeyEvent.KEYCODE_DPAD_UP -> moveCandidate(-1)
                 code == KeyEvent.KEYCODE_DPAD_DOWN -> moveCandidate(1)
                 (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
@@ -352,17 +366,68 @@ internal class OverlayCard(
     private fun updateStar(saved: Boolean) {
         star.text = if (saved) "★" else "☆"
         star.setTextColor(if (saved) 0xFFFFD36A.toInt() else mainText)
-        star.contentDescription = if (saved) "移出生词本" else "加入生词本"
+        star.contentDescription = if (saved) "移出生词本（Ctrl+S）" else "加入生词本（Ctrl+S）"
     }
 
     private fun toggleFavorite() {
-        val entry = current ?: return
+        current?.let { toggleFavorite(it) }
+    }
+
+    // Keyboard users may save the exact typed word or the highlighted candidate
+    // directly, without needing to press Enter first.
+    private fun toggleFavoriteFromKeyboard() {
+        current?.let { toggleFavorite(it); return }
+        suggestions.getOrNull(selected)?.entry?.let {
+            choose(it)
+            toggleFavorite(it)
+            return
+        }
+        val query = Spelling.normalize(input.text.toString())
+        if (!Spelling.isValid(query)) {
+            toast("请先输入英文单词")
+            return
+        }
+        invalidateSearch()
+        val token = generation
+        worker.execute {
+            val lookup = runCatching { dictionary.lookup(query) }
+            val entry = lookup.getOrNull()?.exact
+            val saved = entry?.let { runCatching { vocabulary.toggle(it) } }
+            main.post {
+                if (destroyed) return@post
+                if (entry != null) {
+                    saved?.onSuccess { isSaved -> toast(favoriteMessage(entry, isSaved)) }
+                        ?.onFailure { toast("收藏操作失败") }
+                }
+                if (!visible || showingFavorites || generation != token) return@post
+                lookup.onSuccess { result ->
+                    if (entry != null && saved?.isSuccess == true) {
+                        clearCandidates()
+                        showEntry(entry, saved.getOrThrow())
+                    } else if (entry != null) {
+                        clearCandidates()
+                        showEntry(entry, false)
+                        refreshStar(entry)
+                    } else {
+                        applyResult(result, true, false)
+                        toast("未找到精确词条，请选择候选词后再收藏")
+                    }
+                }.onFailure { showStatus("词库读取失败"); toast("收藏操作失败") }
+            }
+        }
+    }
+
+    private fun favoriteMessage(entry: WordEntry, saved: Boolean) =
+        if (saved) "已收藏：${entry.word}" else "已取消收藏：${entry.word}"
+
+    private fun toggleFavorite(entry: WordEntry) {
         worker.execute {
             val saved = runCatching { vocabulary.toggle(entry) }
             main.post {
                 if (destroyed) return@post
                 saved.onSuccess {
                     if (current?.key == entry.key) updateStar(it)
+                    toast(favoriteMessage(entry, it))
                     if (showingFavorites && visible) refreshFavorites()
                 }.onFailure { toast("收藏操作失败") }
             }
@@ -372,6 +437,8 @@ internal class OverlayCard(
     private fun switchPanel(show: Boolean, refocus: Boolean = true) {
         showingFavorites = show
         title.text = if (show) "生词本" else "QuickDict"
+        shortcutHint.text = if (show) "Esc / Alt+Space 收起" else
+            "↑↓ 选词 · Enter 查词 · Ctrl+S 收藏/取消\nEsc / Alt+Space 收起"
         searchPanel.visibility = if (show) GONE else VISIBLE
         favoritesPanel.visibility = if (show) VISIBLE else GONE
         if (show) {

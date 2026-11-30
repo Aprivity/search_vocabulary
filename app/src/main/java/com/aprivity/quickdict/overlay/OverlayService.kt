@@ -47,9 +47,13 @@ class OverlayService : Service() {
         val isRunning: Boolean get() = active != null
 
         /** Accessibility shortcut only works after the user explicitly starts the service. */
-        fun requestExpand(): Boolean {
+        fun requestToggle(): Boolean {
             val service = active ?: return false
-            service.root.post { if (active === service) service.expand() }
+            service.root.post {
+                if (active === service) {
+                    if (service.expanded) service.collapse() else service.expand()
+                }
+            }
             return true
         }
     }
@@ -105,7 +109,7 @@ class OverlayService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_quickdict)
             .setContentTitle("QuickDict 正在运行")
-            .setContentText("点击圆形按钮或 Alt + Space 查词")
+            .setContentText("点击圆形按钮或 Alt + Space 展开 / 收起")
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "停止", stop).build())
             .build()
@@ -127,6 +131,7 @@ class OverlayService : Service() {
             descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
             onOutside = { if (expanded) collapse() }
             onWindowFocused = { if (expanded) card.windowFocused() }
+            onShortcut = { if (expanded) card.handleShortcutKey(it) else false }
             onKey = { if (expanded) card.handleKey(it) else false }
         }
         bubble = TextView(windowContext).apply {

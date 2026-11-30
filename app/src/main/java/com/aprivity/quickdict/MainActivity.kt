@@ -42,7 +42,7 @@ class MainActivity : Activity() {
             text = "QuickDict"; textSize = 32f; setTextColor(Color.WHITE)
         })
         column.addView(TextView(this).apply {
-            text = "离线听力查词 · 不离开播放器\n授权后启动悬浮窗，Alt + Space 可快捷呼出。"
+            text = "离线听力查词 · 不离开播放器\n授权后启动悬浮窗，Alt + Space 可快捷展开及收起。"
             textSize = 15f; setTextColor(0xFFB0BEC5.toInt())
             setPadding(0, dp(10), 0, dp(20))
         })
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             serviceButton.postDelayed({ refresh() }, 300)
         }
         column.addView(TextView(this).apply {
-            text = "展开：输入单词 · ↑↓ 选择 · Enter 查词 · Ctrl+S 收藏 · Esc 收起\n\n无障碍为可选权限，只识别 Alt + Space。发音需要系统已安装的离线英语语音。"
+            text = "展开：输入单词 · ↑↓ 选择 · Enter 查词 · Ctrl+S 收藏/取消 · Esc 或 Alt+Space 收起\n\n无障碍为可选权限，只识别 Alt + Space。发音需要系统已安装的离线英语语音。"
             setPadding(0, dp(16), 0, 0)
             textSize = 13f; setTextColor(0xFFB0BEC5.toInt())
         })

@@ -7,9 +7,9 @@ Android 平板专用的极简离线听力查词悬浮窗。原生 Kotlin + Andro
 
 - 在 Android 11（API 30）及以上平板安装 APK；首次打开只需开启悬浮窗权限。
 - 建议允许通知，然后点击 **启动悬浮窗**。小圆按钮可拖动，松手自动贴近左/右屏幕边缘并记忆位置。
-- 点圆按钮或（可选）在系统无障碍设置中开启 QuickDict 快捷呼出，通过 **Alt + Space** 展开。
-- 直接输入英文，↑/↓ 选候选，Enter 查词；Ctrl + S 切换收藏，▶ 离线发音。
-- Esc、右上角 −、卡片外点击均立即收起；折叠时不占键盘焦点，正常播放器按键直接传给原应用。
+- 点圆按钮或（可选）在系统无障碍设置中开启 QuickDict 快捷呼出，通过 **Alt + Space** 展开，再按一次立即收起。
+- 直接输入英文，↑/↓ 选候选，Enter 查词；Ctrl + S 切换收藏（可直接收藏精确输入或高亮候选，不必先按 Enter），▶ 离线发音。
+- Esc、实体键盘的 Back 键、再次 Alt + Space、右上角 −、卡片外点击均立即收起；折叠时不占键盘焦点，正常播放器按键直接传给原应用。
 - 右上角 ☰ 进入同一张卡片中的生词本；点击词条回查，× 删除，CSV ↓ 导出。
 - 在引导页或持续通知中点击停止可结束服务。
 
@@ -81,6 +81,7 @@ search_vocabulary/
 │       │   │   ├── MainActivity.kt                 # 权限引导和服务开关
 │       │   │   ├── accessibility/ShortcutService.kt # Alt+Space，其余按键放行
 │       │   │   ├── overlay/OverlayService.kt        # FGS、WindowManager、拖动贴边和状态机
+│       │   │   ├── overlay/CardShortcutRouter.kt    # 本地快捷键路由及防重复
 │       │   │   ├── overlay/OverlayRoot.kt           # 外部触摸和窗口键盘分发
 │       │   │   ├── overlay/OverlayCard.kt           # 查词/生词本、键盘交互和异步 UI
 │       │   │   ├── overlay/Ui.kt                    # 原生 View 样式
@@ -129,8 +130,9 @@ RFC 4180 风格的 CSV（word、phonetic、translation）；不请求广泛文�
 | 输入 listen | 前缀候选最多 5 条 |
 | 输入 vocabulry | 无前缀命中时出现 vocabulary 等最多 3 条纠错候选 |
 | ↑/↓、Enter、Ctrl + S、再按一次 Ctrl + S | 选候选、查词、收藏、取消收藏 |
+| 输入完整单词后直接 Ctrl + S | 自动查精确词条并切换收藏；有歧义则提示选择候选 |
 | 点击 ▶（已安装离线英语语音） | 飞行模式仍可发音 |
-| Esc、−、点卡片外 | 折叠，随后 Space 由底层播放器接收 |
+| Esc、Back、再次 Alt + Space、−、点卡片外 | 折叠，随后 Space 由底层播放器接收 |
 | ☰、×、CSV ↓ | 同卡片显示收藏、删除；共享 Documents 中生成 CSV |
 | 停止服务 | 悬浮窗和持续通知消失 |
 | 重启应用/替换词库 | 生词本保留 |
