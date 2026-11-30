@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+*.iml
+local.properties
+**/build/
+*.apk
+*.aab
+__pycache__/
+*.pyc
+*.csv
+!.github/**/*.csv
+app/src/main/assets/*.db-journal
+app/src/main/assets/*.db-wal
+app/src/main/assets/*.db-shm
